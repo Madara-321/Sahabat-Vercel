@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sahabat Kampus</title>
+<meta name="claude:search" content="Aplikasi kampus untuk dosen dan mahasiswa: absensi dengan QR code, unggah dan pengumpulan tugas, serta pemantauan kehadiran per kelas. Pengguna memilih kelas lalu bekerja di dasbor sesuai perannya.">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f4;--card:#fff;--ink:#102a33;--mute:#5a737c;--line:#d3dfe2;--pri:#0b6e6e;--on:#fff;--sun:#ffc53d;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1c22;--card:#152a32;--ink:#e6f1f2;--mute:#94adb5;--line:#29444d;--pri:#4cc3b5;--on:#06211f;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0d1c22;--card:#152a32;--ink:#e6f1f2;--mute:#94adb5;--line:#29444d;--pri:#4cc3b5;--on:#06211f;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Plus Jakarta Sans',system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font-size:28px;font-weight:800;margin:8px 0;border-bottom:6px solid var(--sun);display:inline-block}
+h2{font-size:17px;margin:0 0 8px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+input,select,textarea,button{font:inherit;width:100%;padding:10px;margin:4px 0;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--pri);color:var(--on);border:0;font-weight:600;cursor:pointer}
+button.alt{background:none;color:var(--pri);border:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0;flex-wrap:wrap}
+small{color:var(--mute)}a{color:var(--pri)}
+#qr{background:#fff;padding:12px;width:max-content;margin:8px auto}
+video{width:100%;border-radius:8px}
+#msg{position:fixed;left:16px;right:16px;bottom:0;margin-bottom:env(safe-area-inset-bottom,0px);background:var(--sun);color:#102a33;padding:12px;border-radius:10px 10px 0 0;text-align:center}
+#msg:empty{display:none}
+</style>
+</head>
+<body>
+<main id="app"><h1>Sahabat Kampus</h1><p>Memuat…</p></main>
+<div id="msg" role="status"></div>
+<script>
+(()=>{
+const api=async(u,o)=>{const r=await fetch(u,o),j=await r.json();if(!r.ok){const e=new Error(j.error);e.status=r.status;throw e}return j};
+const post=(u,v)=>api(u,{method:'POST',body:JSON.stringify(v||{})});
+window.keluar=async()=>{await post('/api/keluar');location.reload()};
+const me=api('/api/me').catch(()=>new Promise(()=>{
+  document.getElementById('app').innerHTML=`<h1>Sahabat Kampus</h1><section><input id="a_no" placeholder="NIM / NIDN"><input id="a_pw" type="password" placeholder="Password (min. 6)"><button id="a_in">Masuk</button></section>
+  <section><h2>Belum punya akun?</h2><small>Isi NIM/NIDN dan password di atas, lalu lengkapi ini.</small><input id="a_nm" placeholder="Nama lengkap"><select id="a_rl"><option value="mhs">Mahasiswa</option><option value="dosen">Dosen</option></select><input id="a_kd" placeholder="Kode dosen (khusus dosen)"><button class="alt" id="a_up">Daftar</button></section>`;
+  const v=id=>document.getElementById(id).value;
+  const go=async u=>{try{await post(u,{nomor:v('a_no'),password:v('a_pw'),nama:v('a_nm'),role:v('a_rl'),kode:v('a_kd')});location.reload()}catch(e){document.getElementById('msg').textContent=e.message}};
+  document.getElementById('a_in').onclick=()=>go('/api/masuk');document.getElementById('a_up').onclick=()=>go('/api/daftar');
+}));
+const db={collection:c=>({
+  doc:id=>({set:v=>api(`/api/data/${c}/${id}`,{method:'PUT',body:JSON.stringify(v)})}),
+  onSnapshot(ok,err){let last;const poll=async()=>{try{const v=await api('/api/data/'+c),s=JSON.stringify(v);if(s!==last){last=s;ok({docs:Object.entries(v).map(([id,d])=>({id,data:()=>d}))})}}catch(e){err(e)}setTimeout(poll,8000)};poll()}
+})};
+const assets={upload:f=>api('/api/upload',{method:'POST',headers:{'x-ext':f.name.split('.').pop(),'Content-Type':'application/octet-stream'},body:f})};
+window.claude={use:async n=>{const{uid}=await me;return n==='user'?{id:async()=>uid,canEdit:async()=>false}:n==='db'?db:assets}};
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+const KELAS=['TI-1A','TI-1B','SI-1A','SI-1B'],MK=['Pemrograman Web','Basis Data','Algoritma','Jaringan Komputer'];
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const D={users:{},tasks:{},sessions:{},att:{},sub:{}};
+let db,assets,uid,admin,S={},stream,paint=()=>{};
+const say=t=>{$('msg').textContent=t;clearTimeout(say.t);say.t=setTimeout(()=>$('msg').textContent='',4000)};
+const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
+const list=o=>Object.entries(o).map(([id,v])=>({id,...v})).sort((a,b)=>b.ts-a.ts);
+const jam=t=>new Date(t).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'});
+const link=f=>f&&(/^https:\/\//.test(f)||f.startsWith('/files/'))?`<a href="${esc(f)}" target="_blank" rel="noopener">Buka file</a>`:'';
+const save=async(c,id,v)=>{try{await db.collection(c).doc(id).set(v);return true}catch(e){say('Gagal menyimpan. Pastikan Anda punya izin untuk peran ini.');return false}};
+async function upload(input){const f=input.files[0];if(!f)return'';if(!assets)throw 0;return(await assets.upload(f)).url}
+function stopCam(){stream?.getTracks().forEach(t=>t.stop());stream=null}
+function screen(html){stopCam();paint=()=>{};$('app').innerHTML='<h1>Sahabat Kampus</h1>'+html}
+
+function register(){
+  screen(`<section><h2>Daftar akun</h2><input id="nm" placeholder="Nama lengkap"><input id="no" placeholder="NIM / NIDN">
+  <select id="rl"><option value="mhs">Mahasiswa</option>${admin?'<option value="dosen">Dosen</option>':''}</select><button id="ok">Daftar</button></section>`);
+  $('ok').onclick=async()=>{
+    const u={nama:$('nm').value.trim(),nomor:$('no').value.trim(),role:$('rl').value,kelas:[]};
+    if(!u.nama||!u.nomor)return say('Isi nama dan NIM/NIDN.');
+    if(await save('users',uid,u)){D.users[uid]=u;login()}
+  };
+}
+function login(){
+  const u=D.users[uid],dos=u.role==='dosen';
+  screen(`<section><h2>Halo, ${esc(u.nama)}</h2><small>${dos?'Dosen':'Mahasiswa'} · ${esc(u.nomor)}</small>
+  <label>Kelas<select id="kl">${opts(KELAS)}</select></label>${dos?`<label>Mata pelajaran<select id="mk">${opts(MK)}</select></label>`:''}<button id="go">Masuk kelas</button><button class="alt" onclick="keluar()">Logout akun</button></section>`);
+  $('go').onclick=async()=>{
+    S={kelas:$('kl').value,mk:dos?$('mk').value:''};
+    if(!dos&&!u.kelas.includes(S.kelas)){const v={...u,kelas:[...u.kelas,S.kelas]};if(!await save('users',uid,v))return;D.users[uid]=v}
+    dos?dosen():mhs();
+  };
+}
+const head=()=>`<p><b>${esc(S.kelas)}</b> ${esc(S.mk)}</p><button class="alt" id="out">Ganti kelas / keluar</button>`;
+const students=()=>list(D.users).filter(u=>u.role==='mhs'&&u.kelas?.includes(S.kelas));
+const mine=x=>x.kelas===S.kelas&&(!S.mk||x.mk===S.mk);
+
+function dosen(){
+  screen(head()+`<section><h2>Absensi QR</h2><button id="new">Buat QR absen baru</button><div id="qrbox"></div><div id="hadir"></div></section>
+  <section><h2>Upload tugas</h2><input id="jd" placeholder="Judul tugas"><textarea id="ds" placeholder="Instruksi"></textarea><label>Batas waktu<input id="dl" type="datetime-local"></label><input id="fl" type="file"><button id="up">Upload tugas</button></section>
+  <section><h2>Pengumpulan tugas</h2><div id="kumpul"></div></section>`);
+  $('out').onclick=login;
+  let shown='';
+  $('new').onclick=async()=>{
+    for(const s of list(D.sessions).filter(s=>mine(s)&&s.buka)){const{id,...v}=s;await save('sessions',id,{...v,buka:false})}
+    const kode=Math.random().toString(36).slice(2,8).toUpperCase(),v={...S,kode,buka:true,ts:Date.now()};
+    if(await save('sessions','s'+v.ts,v)){D.sessions['s'+v.ts]=v;paint()}
+  };
+  $('up').onclick=async()=>{
+    const judul=$('jd').value.trim();if(!judul)return say('Isi judul tugas.');
+    $('up').disabled=true;
+    try{const ts=Date.now(),file=await upload($('fl'));
+      if(await save('tasks','t'+ts,{...S,judul,isi:$('ds').value,batas:$('dl').value,file,ts})){$('jd').value=$('ds').value=$('fl').value='';say('Tugas diupload.')}
+    }catch(e){say('Upload file gagal.')}
+    $('up').disabled=false;
+  };
+  paint=()=>{
+    const s=list(D.sessions).find(mine);
+    if(s&&shown!==s.id+s.buka){shown=s.id+s.buka;$('qrbox').innerHTML=s.buka?`<div id="qr"></div><p style="text-align:center">Kode: <b>${esc(s.kode)}</b></p><button class="alt" id="tutup">Tutup absen</button>`:'<small>Absen terakhir sudah ditutup.</small>';
+      if(s.buka){new QRCode($('qr'),{text:s.kode,width:220,height:220});$('tutup').onclick=()=>{const{id,...v}=s;save('sessions',id,{...v,buka:false})}}}
+    const m=students();
+    if(s){const h=m.filter(u=>D.att[u.id]?.[s.id]);
+      $('hadir').innerHTML=`<h2>Hadir ${h.length} dari ${m.length}</h2>`+m.map(u=>`<div class="row"><span>${esc(u.nama)} <small>${esc(u.nomor)}</small></span><small>${D.att[u.id]?.[s.id]?'Hadir '+jam(D.att[u.id][s.id]):'Belum hadir'}</small></div>`).join('')}
+    $('kumpul').innerHTML=list(D.tasks).filter(mine).map(t=>`<details><summary>${esc(t.judul)} (${m.filter(u=>D.sub[u.id]?.[t.id]).length}/${m.length})</summary>${m.map(u=>{const x=D.sub[u.id]?.[t.id];return`<div class="row"><span>${esc(u.nama)}</span><small>${x?jam(x.ts)+' '+link(x.file):'Belum mengumpulkan'}</small></div>`}).join('')}</details>`).join('')||'<small>Belum ada tugas.</small>';
+  };
+  paint();
+}
+
+async function absen(kode,nama){
+  const rapi=t=>t.trim().replace(/\s+/g,' ').toLowerCase();
+  if(rapi(nama)!==rapi(D.users[uid].nama))return say('Nama harus sama dengan nama di akun Anda.');
+  const s=list(D.sessions).find(s=>mine(s)&&s.buka&&s.kode===kode);
+  if(!s)return say('QR tidak cocok dengan kelas ini atau absen sudah ditutup.');
+  const v={...D.att[uid],[s.id]:Date.now()};
+  if(await save('att',uid,v)){D.att[uid]=v;say('Daftar hadir berhasil: '+s.mk);$('form').hidden=true;$('ss').value=''}
+}
+async function baca(file){
+  const img=await createImageBitmap(file),k=Math.min(1,1200/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
+  const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);
+  return jsQR(x.getImageData(0,0,c.width,c.height).data,c.width,c.height)?.data;
+}
+function mhs(){
+  screen(head()+`<section><h2>QR Code</h2><div id="qs"></div></section>
+  <section><h2>Absensi</h2><label>Upload screenshot QR<input id="ss" type="file" accept="image/*"></label><div id="form" hidden><input id="nl" placeholder="Nama lengkap"><button id="hd">Daftar hadir</button></div></section>
+  <section><h2>Tugas</h2><div id="tg"></div></section>`);
+  $('out').onclick=login;let kode='',qrLast=null;
+  $('ss').onchange=async()=>{
+    $('form').hidden=true;const f=$('ss').files[0];if(!f)return;
+    try{kode=await baca(f)}catch(e){kode=''}
+    if(!kode)return say('QR tidak terbaca. Coba screenshot yang lebih jelas.');
+    $('form').hidden=false;say('QR terbaca. Isi nama lengkap Anda.');
+  };
+  $('hd').onclick=()=>absen(kode,$('nl').value);
+  let last='';
+  paint=()=>{
+    const aktif=list(D.sessions).filter(s=>mine(s)&&s.buka),q=JSON.stringify(aktif);
+    if(q!==qrLast){qrLast=q;$('qs').innerHTML=aktif.length?'':'<small>Dosen belum membuka absen.</small>';
+      aktif.forEach(s=>{const p=document.createElement('p');p.textContent=s.mk;const d=document.createElement('div');d.style.cssText='background:#fff;padding:16px;width:max-content;margin:auto';$('qs').append(p,d);new QRCode(d,{text:s.kode,width:220,height:220})})}
+    const T=list(D.tasks).filter(mine),key=JSON.stringify([T,D.sub[uid]]);
+    if(key===last)return;last=key;
+    $('tg').innerHTML=T.map(t=>{const x=D.sub[uid]?.[t.id];return`<div class="row"><div style="width:100%"><b>${esc(t.judul)}</b> <small>${esc(t.mk)}${t.batas?', batas '+jam(t.batas):''}</small><p>${esc(t.isi)}</p>${link(t.file)}
+    <p><small>${x?'Sudah dikumpulkan '+jam(x.ts)+' '+link(x.file):'Belum dikumpulkan'}</small></p><input type="file" id="f${esc(t.id)}" aria-label="File jawaban"><button data-t="${esc(t.id)}">${x?'Kumpulkan ulang':'Kumpulkan tugas'}</button></div></div>`}).join('')||'<small>Belum ada tugas untuk kelas ini.</small>';
+    $('tg').querySelectorAll('button').forEach(b=>b.onclick=async()=>{
+      const id=b.dataset.t;b.disabled=true;
+      try{const file=await upload($('f'+id));
+        if(!file)say('Pilih file dulu.');
+        else{const v={...D.sub[uid],[id]:{file,ts:Date.now()}};if(await save('sub',uid,v)){D.sub[uid]=v;say('Tugas terkumpul.');paint()}}
+      }catch(e){say('Upload gagal. Ukuran maksimal 4 MB.')}
+      b.disabled=false;
+    });
+  };
+  paint();
+}
+(async()=>{
+  const c=window.claude;
+  const user=await c?.use('user');db=await c?.use('db');assets=await c?.use('assets');
+  uid=await user?.id();
+  if(!db||!uid)return screen('<section>Untuk memakai aplikasi, masuk dengan akun Claude lalu buka link yang sudah dipublikasikan.</section>');
+  admin=await user.canEdit();
+  let ready=0,started=false;
+  Object.keys(D).forEach(n=>{let first=true;db.collection(n).onSnapshot(q=>{
+    D[n]=Object.fromEntries(q.docs.map(d=>[d.id,d.data()]));
+    if(first){first=false;ready++}
+    if(ready===5&&!started){started=true;D.users[uid]?login():register()}else paint();
+  },()=>say('Gagal memuat data. Buka ulang halaman.'))});
+})();
+</script>
+</body>
+</html>
